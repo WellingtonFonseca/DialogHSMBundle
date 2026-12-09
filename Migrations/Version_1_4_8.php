@@ -6,6 +6,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Suporte completo à consulta de saldo por número via 360dialog Partner API:
@@ -22,6 +23,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_4_8 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -40,25 +43,25 @@ class Version_1_4_8 extends AbstractMigration
     {
         $numbersTable = $this->concatPrefix('dialog_hsm_numbers');
 
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$numbersTable}` ADD COLUMN IF NOT EXISTS `client_id` VARCHAR(100) NULL DEFAULT NULL"
         );
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$numbersTable}` ADD COLUMN IF NOT EXISTS `channel_id` VARCHAR(100) NULL DEFAULT NULL"
         );
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$numbersTable}` ADD COLUMN IF NOT EXISTS `balance` DOUBLE PRECISION NULL DEFAULT NULL"
         );
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$numbersTable}` ADD COLUMN IF NOT EXISTS `balance_currency` VARCHAR(10) NULL DEFAULT NULL"
         );
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$numbersTable}` ADD COLUMN IF NOT EXISTS `balance_updated_at` DATETIME NULL DEFAULT NULL"
         );
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$numbersTable}` ADD COLUMN IF NOT EXISTS `balance_alert_state` VARCHAR(20) NULL DEFAULT NULL"
         );
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$numbersTable}` ADD COLUMN IF NOT EXISTS `balance_usage_snapshot` JSON NULL DEFAULT NULL"
         );
 

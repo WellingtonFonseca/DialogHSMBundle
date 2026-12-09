@@ -6,9 +6,12 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 class Version_1_4_4 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -65,7 +68,7 @@ class Version_1_4_4 extends AbstractMigration
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
 
-        $this->addSql("
+        $this->addSqlGuarded("
             ALTER TABLE `{$logTable}`
                 ADD COLUMN IF NOT EXISTS `whatsapp_message_id` INT NULL DEFAULT NULL
         ");

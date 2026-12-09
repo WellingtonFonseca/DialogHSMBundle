@@ -7,6 +7,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adds queue_name column to dialog_hsm_numbers.
@@ -16,6 +17,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_0_6 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -31,7 +34,7 @@ class Version_1_0_6 extends AbstractMigration
     {
         $tableName = $this->concatPrefix('dialog_hsm_numbers');
 
-        $this->addSql("ALTER TABLE `{$tableName}`
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}`
             ADD COLUMN IF NOT EXISTS `queue_name` VARCHAR(100) DEFAULT NULL AFTER `base_url`
         ");
     }

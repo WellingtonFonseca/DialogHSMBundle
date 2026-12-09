@@ -7,12 +7,15 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adiciona wamid em dialog_hsm_message_log e webhook_token em dialog_hsm_numbers.
  */
 class Version_1_1_1 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -29,9 +32,9 @@ class Version_1_1_1 extends AbstractMigration
         $logTable    = $this->concatPrefix('dialog_hsm_message_log');
         $numberTable = $this->concatPrefix('dialog_hsm_numbers');
 
-        $this->addSql("ALTER TABLE `{$logTable}` ADD COLUMN IF NOT EXISTS `wamid` VARCHAR(255) NULL DEFAULT NULL AFTER `id`");
-        $this->addSql("ALTER TABLE `{$logTable}` ADD INDEX IF NOT EXISTS `wamid_idx` (`wamid`)");
-        $this->addSql("ALTER TABLE `{$numberTable}` ADD COLUMN IF NOT EXISTS `webhook_token` VARCHAR(64) NULL DEFAULT NULL AFTER `batch_queue_name`");
-        $this->addSql("ALTER TABLE `{$numberTable}` ADD UNIQUE INDEX IF NOT EXISTS `webhook_token_uniq` (`webhook_token`)");
+        $this->addSqlGuarded("ALTER TABLE `{$logTable}` ADD COLUMN IF NOT EXISTS `wamid` VARCHAR(255) NULL DEFAULT NULL AFTER `id`");
+        $this->addSqlGuarded("ALTER TABLE `{$logTable}` ADD INDEX IF NOT EXISTS `wamid_idx` (`wamid`)");
+        $this->addSqlGuarded("ALTER TABLE `{$numberTable}` ADD COLUMN IF NOT EXISTS `webhook_token` VARCHAR(64) NULL DEFAULT NULL AFTER `batch_queue_name`");
+        $this->addSqlGuarded("ALTER TABLE `{$numberTable}` ADD UNIQUE INDEX IF NOT EXISTS `webhook_token_uniq` (`webhook_token`)");
     }
 }

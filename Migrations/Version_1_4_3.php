@@ -6,6 +6,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * (1) Converte dialoghsm_status de text para select com valores fixos.
@@ -14,6 +15,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_4_3 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -89,7 +92,7 @@ class Version_1_4_3 extends AbstractMigration
             return;
         }
 
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$leadsTable}` ADD COLUMN IF NOT EXISTS `dialoghsm_meta_error_code` INT NULL DEFAULT NULL"
         );
 

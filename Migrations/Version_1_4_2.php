@@ -7,9 +7,12 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 class Version_1_4_2 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -25,6 +28,6 @@ class Version_1_4_2 extends AbstractMigration
     {
         $tableName = $this->concatPrefix('dialog_hsm_message_log');
 
-        $this->addSql("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `webhook_error_code` INT NULL DEFAULT NULL AFTER `error_message`");
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `webhook_error_code` INT NULL DEFAULT NULL AFTER `error_message`");
     }
 }

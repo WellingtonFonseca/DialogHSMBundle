@@ -7,6 +7,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adds DialogHSM tracking columns to the leads table and registers them
@@ -20,6 +21,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_0_4 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -51,7 +54,7 @@ class Version_1_0_4 extends AbstractMigration
         // ------------------------------------------------------------------
         // 1. Tracking columns on leads (safe to run even if already present)
         // ------------------------------------------------------------------
-        $this->addSql("ALTER TABLE `{$leadsTable}`
+        $this->addSqlGuarded("ALTER TABLE `{$leadsTable}`
             ADD COLUMN IF NOT EXISTS `dialoghsm_status`        VARCHAR(50)  DEFAULT NULL,
             ADD COLUMN IF NOT EXISTS `dialoghsm_last_response` VARCHAR(255) DEFAULT NULL,
             ADD COLUMN IF NOT EXISTS `dialoghsm_last_sent`     DATETIME     DEFAULT NULL

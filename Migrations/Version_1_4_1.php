@@ -7,6 +7,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adiciona date_delivered e date_read em dialog_hsm_message_log
@@ -15,6 +16,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_4_1 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -30,7 +33,7 @@ class Version_1_4_1 extends AbstractMigration
     {
         $tableName = $this->concatPrefix('dialog_hsm_message_log');
 
-        $this->addSql("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `date_delivered` DATETIME NULL DEFAULT NULL AFTER `date_sent`");
-        $this->addSql("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `date_read` DATETIME NULL DEFAULT NULL AFTER `date_delivered`");
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `date_delivered` DATETIME NULL DEFAULT NULL AFTER `date_sent`");
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `date_read` DATETIME NULL DEFAULT NULL AFTER `date_delivered`");
     }
 }

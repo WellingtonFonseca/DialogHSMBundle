@@ -6,6 +6,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adiciona button_payload (varchar) e date_button_clicked (datetime) em dialog_hsm_message_log.
@@ -14,6 +15,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_4_7 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -32,10 +35,10 @@ class Version_1_4_7 extends AbstractMigration
     {
         $table = $this->concatPrefix('dialog_hsm_message_log');
 
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$table}` ADD COLUMN IF NOT EXISTS `button_payload` VARCHAR(255) NULL DEFAULT NULL"
         );
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$table}` ADD COLUMN IF NOT EXISTS `date_button_clicked` DATETIME NULL DEFAULT NULL"
         );
     }

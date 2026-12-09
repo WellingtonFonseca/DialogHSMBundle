@@ -7,12 +7,15 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adiciona campaign_id e campaign_event_id em dialog_hsm_message_log.
  */
 class Version_1_1_0 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -28,8 +31,8 @@ class Version_1_1_0 extends AbstractMigration
     {
         $tableName = $this->concatPrefix('dialog_hsm_message_log');
 
-        $this->addSql("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `campaign_id` INT(11) NULL DEFAULT NULL AFTER `lead_id`");
-        $this->addSql("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `campaign_event_id` INT(11) NULL DEFAULT NULL AFTER `campaign_id`");
-        $this->addSql("ALTER TABLE `{$tableName}` ADD INDEX IF NOT EXISTS `campaign_id_idx` (`campaign_id`)");
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `campaign_id` INT(11) NULL DEFAULT NULL AFTER `lead_id`");
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `campaign_event_id` INT(11) NULL DEFAULT NULL AFTER `campaign_id`");
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}` ADD INDEX IF NOT EXISTS `campaign_id_idx` (`campaign_id`)");
     }
 }

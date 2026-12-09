@@ -7,6 +7,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Retroactive migration for installations where Version_1_0_1 already ran
@@ -14,6 +15,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_0_3 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -29,6 +32,6 @@ class Version_1_0_3 extends AbstractMigration
     {
         $tableName = $this->concatPrefix('dialog_hsm_numbers');
 
-        $this->addSql("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `base_url` VARCHAR(500) DEFAULT NULL AFTER `api_key`");
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}` ADD COLUMN IF NOT EXISTS `base_url` VARCHAR(500) DEFAULT NULL AFTER `api_key`");
     }
 }

@@ -6,6 +6,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adiciona a coluna date_replied (datetime) em dialog_hsm_message_log.
@@ -14,6 +15,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_4_6 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -32,7 +35,7 @@ class Version_1_4_6 extends AbstractMigration
     {
         $table = $this->concatPrefix('dialog_hsm_message_log');
 
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$table}` ADD COLUMN IF NOT EXISTS `date_replied` DATETIME NULL DEFAULT NULL"
         );
     }

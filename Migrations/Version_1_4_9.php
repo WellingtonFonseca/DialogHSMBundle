@@ -6,6 +6,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Índices de dialog_hsm_message_log para as consultas quentes:
@@ -21,6 +22,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_4_9 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     public const INDEXES = [
         'campaign_event_lead_idx' => '`campaign_event_id`, `lead_id`',
         'campaign_id_idx'         => '`campaign_id`',
@@ -48,7 +51,7 @@ class Version_1_4_9 extends AbstractMigration
         $table = $this->concatPrefix('dialog_hsm_message_log');
 
         foreach (self::INDEXES as $name => $columns) {
-            $this->addSql("ALTER TABLE `{$table}` ADD INDEX IF NOT EXISTS `{$name}` ({$columns})");
+            $this->addSqlGuarded("ALTER TABLE `{$table}` ADD INDEX IF NOT EXISTS `{$name}` ({$columns})");
         }
     }
 }

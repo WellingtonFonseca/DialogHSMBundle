@@ -7,6 +7,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Marcador de versão para a criptografia de API keys (segurança crítica).
@@ -25,6 +26,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_2_0 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -43,6 +46,6 @@ class Version_1_2_0 extends AbstractMigration
 
         // Coluna sentinela: registra que esta migration foi aplicada.
         // O campo em si não armazena dados relevantes.
-        $this->addSql("ALTER TABLE `{$numberTable}` ADD COLUMN IF NOT EXISTS `api_key_enc_marker` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Sentinela: api_key usa criptografia ENC: desde Version_1_2_0'");
+        $this->addSqlGuarded("ALTER TABLE `{$numberTable}` ADD COLUMN IF NOT EXISTS `api_key_enc_marker` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Sentinela: api_key usa criptografia ENC: desde Version_1_2_0'");
     }
 }

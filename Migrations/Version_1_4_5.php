@@ -6,6 +6,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adiciona o campo dialoghsm_last_reply (datetime) ao lead.
@@ -13,6 +14,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_4_5 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -33,7 +36,7 @@ class Version_1_4_5 extends AbstractMigration
         $leadsTable  = $this->concatPrefix('leads');
         $fieldsTable = $this->concatPrefix('lead_fields');
 
-        $this->addSql(
+        $this->addSqlGuarded(
             "ALTER TABLE `{$leadsTable}` ADD COLUMN IF NOT EXISTS `dialoghsm_last_reply` DATETIME NULL DEFAULT NULL"
         );
 

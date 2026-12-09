@@ -7,12 +7,15 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Adds sender_name column to dialog_hsm_message_log.
  */
 class Version_1_0_8 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -28,7 +31,7 @@ class Version_1_0_8 extends AbstractMigration
     {
         $tableName = $this->concatPrefix('dialog_hsm_message_log');
 
-        $this->addSql("ALTER TABLE `{$tableName}`
+        $this->addSqlGuarded("ALTER TABLE `{$tableName}`
             ADD COLUMN IF NOT EXISTS `sender_name` VARCHAR(255) DEFAULT NULL AFTER `lead_id`
         ");
     }
