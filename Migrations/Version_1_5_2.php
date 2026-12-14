@@ -6,6 +6,7 @@ namespace MauticPlugin\DialogHSMBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
+use MauticPlugin\DialogHSMBundle\Helper\GuardedAlterTrait;
 
 /**
  * Token secreto do webhook por número (webhook_token) e a data em que passou a valer
@@ -14,6 +15,8 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
  */
 class Version_1_5_2 extends AbstractMigration
 {
+    use GuardedAlterTrait;
+
     protected function isApplicable(Schema $schema): bool
     {
         try {
@@ -32,7 +35,7 @@ class Version_1_5_2 extends AbstractMigration
     {
         $table = $this->concatPrefix('dialog_hsm_numbers');
 
-        $this->addSql("ALTER TABLE `{$table}` ADD COLUMN IF NOT EXISTS `webhook_token` VARCHAR(64) NULL DEFAULT NULL");
-        $this->addSql("ALTER TABLE `{$table}` ADD COLUMN IF NOT EXISTS `webhook_token_date` DATETIME NULL DEFAULT NULL");
+        $this->addSqlGuarded("ALTER TABLE `{$table}` ADD COLUMN IF NOT EXISTS `webhook_token` VARCHAR(64) NULL DEFAULT NULL");
+        $this->addSqlGuarded("ALTER TABLE `{$table}` ADD COLUMN IF NOT EXISTS `webhook_token_date` DATETIME NULL DEFAULT NULL");
     }
 }
