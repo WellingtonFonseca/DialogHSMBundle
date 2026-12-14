@@ -15,11 +15,11 @@ use MauticPlugin\DialogHSMBundle\Service\MultiWebhookService;
 use MauticPlugin\DialogHSMBundle\DTO\TemplateDefinition;
 use MauticPlugin\DialogHSMBundle\Service\PartnerConfigProvider;
 use MauticPlugin\DialogHSMBundle\Service\TemplateCategoryResolver;
+use MauticPlugin\DialogHSMBundle\Service\WebhookRegistrar;
 use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 class WhatsAppNumberController extends FormController
 {
@@ -30,6 +30,13 @@ class WhatsAppNumberController extends FormController
     private BalanceHistoryRecorder $balanceHistoryRecorder;
     private WhatsAppNumberBalanceHistoryRepository $balanceHistoryRepository;
     private TemplateCategoryResolver $templateResolver;
+    private WebhookRegistrar $webhookRegistrar;
+
+    #[Required]
+    public function setWebhookRegistrar(WebhookRegistrar $webhookRegistrar): void
+    {
+        $this->webhookRegistrar = $webhookRegistrar;
+    }
 
     #[Required]
     public function setTemplateResolver(TemplateCategoryResolver $templateResolver): void
@@ -74,10 +81,37 @@ class WhatsAppNumberController extends FormController
     }
 
     /**
+     * O número guarda a chave da API decifrada e o baseUrl para onde ela é enviada: toda ação
+     * passa por aqui, inclusive as de JSON usadas pelo formulário.
+     */
+    protected function isGrantedAny(string ...$permissions): bool
+    {
+        return (bool) $this->security?->isGranted($permissions, 'MATCH_ONE');
+    }
+
+    /**
+     * O core só valida o token CSRF (header X-CSRF-Token) em POST AJAX sob /s/. A tela sempre
+     * faz estes POSTs por AJAX; um POST comum vindo de fora passaria sem token.
+     */
+    private function isNonAjaxPost(Request $request): bool
+    {
+        return Request::METHOD_POST === $request->getMethod() && !$request->isXmlHttpRequest();
+    }
+
+    private function jsonAccessDenied(): JsonResponse
+    {
+        return new JsonResponse(['error' => 'Access denied'], 403);
+    }
+
+    /**
      * @return JsonResponse|Response
      */
     public function indexAction(Request $request, int $page = 1)
     {
+        if (!$this->isGrantedAny('dialoghsm:numbers:view')) {
+            return $this->accessDenied();
+        }
+
         $model = $this->getModel('dialoghsm.whatsappnumber');
         \assert($model instanceof WhatsAppNumberModel);
 
@@ -146,6 +180,10 @@ class WhatsAppNumberController extends FormController
      */
     public function newAction(Request $request)
     {
+        if (!$this->isGrantedAny('dialoghsm:numbers:create')) {
+            return $this->accessDenied();
+        }
+
         $model  = $this->getModel('dialoghsm.whatsappnumber');
         \assert($model instanceof WhatsAppNumberModel);
         $entity = $model->getEntity();
@@ -215,6 +253,10 @@ class WhatsAppNumberController extends FormController
      */
     public function editAction(Request $request, int $objectId, bool $ignorePost = false)
     {
+        if (!$this->isGrantedAny('dialoghsm:numbers:edit')) {
+            return $this->accessDenied();
+        }
+
         $model  = $this->getModel('dialoghsm.whatsappnumber');
         \assert($model instanceof WhatsAppNumberModel);
         $entity = $model->getEntity($objectId);
@@ -298,6 +340,10 @@ class WhatsAppNumberController extends FormController
      */
     public function deleteAction(Request $request, int $objectId)
     {
+        if (!$this->isGrantedAny('dialoghsm:numbers:delete') || $this->isNonAjaxPost($request)) {
+            return $this->accessDenied();
+        }
+
         $returnUrl      = $this->generateUrl('mautic_dialoghsm_number_index');
         $postActionVars = [
             'returnUrl'       => $returnUrl,
@@ -407,6 +453,10 @@ class WhatsAppNumberController extends FormController
 
     public function webhookCheckAction(int $objectId): JsonResponse
     {
+        if (!$this->isGrantedAny('dialoghsm:numbers:view')) {
+            return $this->jsonAccessDenied();
+        }
+
         $model = $this->getModel('dialoghsm.whatsappnumber');
         \assert($model instanceof WhatsAppNumberModel);
         $entity = $model->getEntity($objectId);
@@ -417,6 +467,13 @@ class WhatsAppNumberController extends FormController
 
         $result = $this->multiWebhookService->check($entity->getApiKey() ?? '');
 
+        // O token na URL autentica o webhook: quem só pode ver o número não precisa dele.
+        foreach ($result['destinations'] ?? [] as $i => $dest) {
+            if (isset($dest['url']) && is_string($dest['url'])) {
+                $result['destinations'][$i]['url'] = WebhookRegistrar::mask($dest['url']);
+            }
+        }
+
         return new JsonResponse($result);
     }
 
@@ -424,6 +481,10 @@ class WhatsAppNumberController extends FormController
     {
         if ('POST' !== $request->getMethod()) {
             return new JsonResponse(['error' => 'Method not allowed'], 405);
+        }
+
+        if (!$this->isGrantedAny('dialoghsm:numbers:edit') || $this->isNonAjaxPost($request)) {
+            return $this->jsonAccessDenied();
         }
 
         $model = $this->getModel('dialoghsm.whatsappnumber');
@@ -434,21 +495,19 @@ class WhatsAppNumberController extends FormController
             return new JsonResponse(['error' => 'Number not found'], 404);
         }
 
-        $webhookUrl = $this->generateUrl(
-            'mautic_dialoghsm_webhook',
-            ['phoneNumber' => $entity->getPhoneNumber()],
-            UrlGeneratorInterface::ABSOLUTE_URL
-        );
+        $result = $this->webhookRegistrar->register($entity, $request->getSchemeAndHttpHost());
 
-        $result = $this->multiWebhookService->register($entity->getApiKey() ?? '', $webhookUrl);
-
-        return new JsonResponse(array_merge($result, ['url' => $webhookUrl]));
+        return new JsonResponse($result);
     }
 
     public function balanceCheckAction(Request $request, int $objectId): JsonResponse
     {
         if ('POST' !== $request->getMethod()) {
             return new JsonResponse(['error' => 'Method not allowed'], 405);
+        }
+
+        if (!$this->isGrantedAny('dialoghsm:numbers:view') || $this->isNonAjaxPost($request)) {
+            return $this->jsonAccessDenied();
         }
 
         $model = $this->getModel('dialoghsm.whatsappnumber');

@@ -2,6 +2,29 @@
 
 Um bloco por dia, do mais novo para o mais antigo. Formato fixo: `## AAAA-MM-DD` e uma linha `- ` por mudança (a aba Atualizações da configuração do plugin lê este arquivo).
 
+## 2026-12-14
+- Telas do WhatsApp passam a respeitar o perfil do usuário (Configurações > Perfis > DialogHSM): números, mensagens, logs e painel exigem a permissão correspondente, e o menu some para quem não tem acesso. Usuários que não são administradores precisam ter as permissões marcadas no perfil para continuar usando essas telas
+- Removida a rota de depuração que alterava o status de um envio manualmente
+- Segurança: o webhook de status passa a exigir um token secreto por número na URL (`/dialoghsm/webhook/{número}/{token}`). O botão "Registrar / Atualizar" do número (ou o comando `dialoghsm:webhook:register`, que aceita `--dry-run`) gera o token e atualiza a URL na 360dialog. Até o novo registro, o número continua recebendo pela URL antiga; depois dele, a URL antiga ainda vale por 24 horas e então passa a responder 404. O token não aparece na tela nem no terminal
+- Formulário do número: avisos da chave da API ("configurada", "deixe em branco para manter", "não configurada") traduzidos; antes apareciam sempre em inglês
+- O registro do webhook recusa número despublicado (botão "Registrar / Atualizar" e comando `dialoghsm:webhook:register`, que agora pula esses números): um número desativado com o mesmo telefone de um número ativo de outra instância trocaria o token da URL e a outra instância deixaria de receber os status
+- Webhook com mais de 1000 eventos no mesmo envio é recusado, e a configuração dos botões do template aceita no máximo 10 botões
+- Contato com "Não contatar" (DNC) no WhatsApp não recebe mais mensagens: o envio por segmento, as ações de campanha e as Mensagens de Marketing pulam o contato (na campanha ele aparece com o motivo "Contato com DNC no WhatsApp", sem nova tentativa), e a mensagem que já estava na fila quando o DNC foi marcado fica como "Descartada"
+- A chave da API do número não vai mais para as mensagens da fila (RabbitMQ, Redis e fila de falhas) nem para os lotes programados: o envio lê a chave e a URL atuais do número na hora. Trocar a chave ou a URL vale também para o que já está na fila; mensagens que já estavam na fila antes da atualização saem como antes
+- A chave da API do número e a chave de parceiro não aparecem mais no código da página dos formulários; deixar o campo em branco mantém a chave atual
+- Segurança: o envio do HSM não segue mais redirecionamento da URL da API (o redirecionamento levava a chave da 360dialog para um endereço que não passou pela checagem de endereço interno), e o envio e a checagem da mídia ignoram proxy configurado no servidor (com proxy, a proteção contra DNS rebinding deixava de valer)
+- Mensagem que some da fila do RabbitMQ antes de chegar ao envio não fica mais "Na fila" para sempre: quando a ação da campanha está parada há mais do que o prazo de campanha desativada + 4 dias, ela vira "Descartada" e deixa de segurar a opção "Desativar a campanha ao terminar o envio". Não vale com prazo 0 (esperar sempre), número pausado por falta de pagamento nem mensagem agendada em lote programado; se a mensagem reaparecer, não é enviada
+
+## 2026-12-11
+- Opção "Desativar a campanha ao terminar o envio" na ação de envio com fila: quando todos os contatos saíram da fila (enviados, descartados ou com falha), sem contato aguardando nem evento agendado e 10 minutos depois do último envio, a campanha é desativada sozinha e o criador recebe uma notificação; substitui o término programado, que descartava o que ainda estava na fila. Não vale se houver passo depois da ação
+- Mensagens descartadas (campanha desativada além do prazo ou removida) e canceladas saem da fila todas de uma vez, sem ocupar o limite de mensagens por execução do lote; antes um descarte grande saía no ritmo dos envios e levava horas, segurando as outras campanhas da mesma fila
+- Lotes programados também respeitam a espera máxima de campanha desativada: passado o prazo, a mensagem é descartada ("Descartada") em vez de ficar na fila para sempre; o prazo conta da primeira vez que a mensagem encontrou a campanha desativada, não da data do agendamento
+
+## 2026-12-10
+- Envio descartado pelo plugin (campanha desativada além do prazo ou removida) aparece como "Descartada", não mais como "Falhou", e não conta como falha nos relatórios (a mensagem nem foi enviada); os descartes antigos são convertidos na atualização
+- Mensagem que esgota as tentativas por erro da 360dialog (rede, 5xx, limite) fica como "Falhou", não mais como "Descartada"; os registros antigos são convertidos na atualização
+- Painel do plugin com três índices por período: Taxa de Sucesso (como antes), Taxa de Envio (aceitas pela 360dialog entre aceitas e falhas) e Taxa de Entrega (entregues entre as aceitas)
+
 ## 2026-12-08
 - Imagem do header acima de 5 MB não reprova mais o envio: vai uma cópia reduzida (1600 px no lado maior, em media/images/dialoghsm), a original fica intacta
 - Pré-validação confere a mídia do header antes do envio: barra arquivo acima do limite do WhatsApp (imagem 5 MB, vídeo 16 MB, PDF 100 MB), link que responde 404/403, página no lugar do arquivo e tipo não aceito, que antes falhavam depois com "Media upload error"

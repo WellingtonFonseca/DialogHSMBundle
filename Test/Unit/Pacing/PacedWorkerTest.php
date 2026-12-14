@@ -91,9 +91,11 @@ class PacedWorkerTest extends TestCase
     }
 
     /**
+     * @param array<string, mixed> $payloadExtra
+     *
      * @return array{id: int, lot_id: int, whatsapp_number_id: int, queue_log_id: string, payload: string, attempts: int}
      */
-    private function row(int $id = 7, int $attempts = 0): array
+    private function row(int $id = 7, int $attempts = 0, array $payloadExtra = []): array
     {
         $message = new SendWhatsAppMessage(
             leadId: 42,
@@ -114,7 +116,7 @@ class PacedWorkerTest extends TestCase
             'lot_id'             => 1,
             'whatsapp_number_id' => 5,
             'queue_log_id'       => 'uuid-1',
-            'payload'            => json_encode(PacedScheduler::toPayload($message)),
+            'payload'            => json_encode(PacedScheduler::toPayload($message) + $payloadExtra),
             'attempts'           => $attempts,
         ];
     }
@@ -124,13 +126,14 @@ class PacedWorkerTest extends TestCase
         return $this->worker()->tick('token', time() + 60);
     }
 
-    public function testSendsDueMessageThroughTheHandlerWithTheNumberApiKey(): void
+    public function testSendsDueMessageThroughTheHandlerWithTheNumberId(): void
     {
         $this->queue->method('claimDue')->willReturn([$this->row()]);
         $this->rateLimiter->expects($this->once())->method('throttlePaced')->with('Numero Teste', 60);
         $this->handler->expects($this->once())->method('__invoke')
             ->with(
-                $this->callback(static fn (SendWhatsAppMessage $m): bool => 'api-key-real' === $m->apiKey
+                // Chave e baseUrl ficam fora: o handler lê os dois do número pelo id
+                $this->callback(static fn (SendWhatsAppMessage $m): bool => '' === $m->apiKey && '' === $m->baseUrl && 5 === $m->whatsAppNumberId
                     && 'uuid-1' === $m->queueLogId && 42 === $m->leadId && false === $m->legacy && false === $m->isBatch
                     && ['content' => 'template_x', 'params' => ['a']] === $m->payloadData),
                 false,
@@ -149,6 +152,7 @@ class PacedWorkerTest extends TestCase
         $payload = json_decode($this->row()['payload'], true);
 
         $this->assertArrayNotHasKey('apiKey', $payload);
+        $this->assertArrayNotHasKey('baseUrl', $payload);
         $this->assertStringNotContainsString('nunca-gravada', $this->row()['payload']);
     }
 
@@ -168,6 +172,73 @@ class PacedWorkerTest extends TestCase
         $this->handler->expects($this->never())->method('__invoke');
 
         $this->assertNull($this->tick());
+    }
+
+    public function testInactiveCampaignRecordsWhenThePauseStartedInThePayload(): void
+    {
+        $this->campaigns = $this->createMock(CampaignActivityChecker::class);
+        $this->campaigns->method('getStatus')->willReturn(CampaignActivityChecker::INACTIVE);
+        $this->handler->method('getInactiveCampaignMaxDays')->willReturn(1);
+        $this->queue->method('claimDue')->willReturn([$this->row()]);
+
+        $this->handler->expects($this->never())->method('__invoke');
+        $this->queue->expects($this->once())->method('postpone')->with(
+            7,
+            $this->isInstanceOf(DateTimeImmutable::class),
+            false,
+            $this->callback(static fn (array $payload): bool => abs($payload['inactiveCampaignSince'] - time()) <= 5),
+        );
+
+        $this->assertSame(0, $this->tick());
+    }
+
+    public function testInactiveCampaignKeepsThePauseStartAcrossRechecks(): void
+    {
+        $since = time() - 3600;
+        $this->campaigns = $this->createMock(CampaignActivityChecker::class);
+        $this->campaigns->method('getStatus')->willReturn(CampaignActivityChecker::INACTIVE);
+        $this->handler->method('getInactiveCampaignMaxDays')->willReturn(1);
+        $this->queue->method('claimDue')->willReturn([$this->row(payloadExtra: ['inactiveCampaignSince' => $since])]);
+
+        $this->queue->expects($this->once())->method('postpone')->with(
+            7,
+            $this->anything(),
+            false,
+            $this->callback(static fn (array $payload): bool => $since === $payload['inactiveCampaignSince']),
+        );
+
+        $this->assertSame(0, $this->tick());
+    }
+
+    public function testInactiveCampaignPastTheDeadlineIsDiscardedByTheHandlerWithoutThrottle(): void
+    {
+        $since = time() - 86400 - 60;
+        $this->campaigns = $this->createMock(CampaignActivityChecker::class);
+        $this->campaigns->method('getStatus')->willReturn(CampaignActivityChecker::INACTIVE);
+        $this->handler->method('getInactiveCampaignMaxDays')->willReturn(1);
+        $this->queue->method('claimDue')->willReturn([$this->row(payloadExtra: ['inactiveCampaignSince' => $since])]);
+
+        $this->rateLimiter->expects($this->never())->method('throttlePaced');
+        $this->handler->expects($this->once())->method('__invoke')
+            ->with($this->callback(static fn (SendWhatsAppMessage $m): bool => $since === $m->inactiveCampaignSince), false, true, false)
+            ->willReturn(['success' => false, 'discarded' => true]);
+        $this->queue->expects($this->never())->method('postpone');
+        $this->queue->expects($this->once())->method('delete')->with(7);
+
+        $this->assertSame(1, $this->tick());
+    }
+
+    public function testDeletedCampaignIsDiscardedWithoutThrottle(): void
+    {
+        $this->campaigns = $this->createMock(CampaignActivityChecker::class);
+        $this->campaigns->method('getStatus')->willReturn(CampaignActivityChecker::DELETED);
+        $this->queue->method('claimDue')->willReturn([$this->row()]);
+
+        $this->rateLimiter->expects($this->never())->method('throttlePaced');
+        $this->handler->expects($this->once())->method('__invoke')->willReturn(['success' => false, 'discarded' => true]);
+        $this->queue->expects($this->once())->method('delete')->with(7);
+
+        $this->assertSame(1, $this->tick());
     }
 
     public function testInactiveCampaignIsHeldWithoutSpendingAnAttempt(): void
@@ -283,5 +354,16 @@ class PacedWorkerTest extends TestCase
         $this->queue->method('hasPending')->willThrowException(new RuntimeException("Table doesn't exist"));
 
         $this->assertFalse($this->worker()->shouldRun());
+    }
+
+    public function testOldScheduledRowWithBaseUrlIgnoresIt(): void
+    {
+        // Linha agendada antes desta versão: o baseUrl antigo não vale mais
+        $this->queue->method('claimDue')->willReturn([$this->row(payloadExtra: ['baseUrl' => 'https://antigo.example/messages'])]);
+        $this->handler->expects($this->once())->method('__invoke')
+            ->with($this->callback(static fn (SendWhatsAppMessage $m): bool => '' === $m->baseUrl && 5 === $m->whatsAppNumberId), false, true, false)
+            ->willReturn(['success' => true]);
+
+        $this->tick();
     }
 }

@@ -12,6 +12,7 @@ use MauticPlugin\DialogHSMBundle\Service\BalanceAlertService;
 use MauticPlugin\DialogHSMBundle\Service\BalanceHistoryRecorder;
 use MauticPlugin\DialogHSMBundle\Service\MultiWebhookService;
 use MauticPlugin\DialogHSMBundle\Service\PartnerConfigProvider;
+use MauticPlugin\DialogHSMBundle\Service\WebhookRegistrar;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -42,8 +43,12 @@ class WhatsAppNumberControllerTest extends TestCase
     /** @var WhatsAppNumberBalanceHistoryRepository&MockObject */
     private WhatsAppNumberBalanceHistoryRepository $balanceHistoryRepository;
 
+    /** @var WebhookRegistrar&MockObject */
+    private WebhookRegistrar $registrar;
+
     protected function setUp(): void
     {
+        $this->registrar                 = $this->createMock(WebhookRegistrar::class);
         $this->model                    = $this->createMock(WhatsAppNumberModel::class);
         $this->service                   = $this->createMock(MultiWebhookService::class);
         $this->partnerApi                = $this->createMock(DialogHSMPartnerApi::class);
@@ -54,11 +59,13 @@ class WhatsAppNumberControllerTest extends TestCase
 
         $this->controller = $this->getMockBuilder(WhatsAppNumberController::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getModel', 'generateUrl'])
+            ->onlyMethods(['getModel', 'isGrantedAny'])
             ->getMock();
 
         $this->controller->method('getModel')->willReturn($this->model);
+        $this->controller->method('isGrantedAny')->willReturn(true);
         $this->controller->setMultiWebhookService($this->service);
+        $this->controller->setWebhookRegistrar($this->registrar);
         $this->controller->setPartnerApi($this->partnerApi);
         $this->controller->setPartnerConfigProvider($this->partnerConfigProvider);
         $this->controller->setBalanceAlertService($this->balanceAlertService);
@@ -69,6 +76,17 @@ class WhatsAppNumberControllerTest extends TestCase
         $translator->method('trans')->willReturnArgument(0);
         $prop = new \ReflectionProperty(\Mautic\CoreBundle\Controller\CommonController::class, 'translator');
         $prop->setValue($this->controller, $translator);
+    }
+
+    /**
+     * A tela faz estes POSTs por AJAX: é o que leva o core a validar o token CSRF.
+     */
+    private function ajaxPost(string $uri): Request
+    {
+        $request = Request::create($uri, 'POST');
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+
+        return $request;
     }
 
     private function makeEligibleEntity(): WhatsAppNumber
@@ -131,6 +149,21 @@ class WhatsAppNumberControllerTest extends TestCase
         $this->assertCount(1, $body['destinations']);
     }
 
+    public function testWebhookCheckMasksTokenInDestinationUrls(): void
+    {
+        $this->model->method('getEntity')->willReturn($this->makeEntity());
+
+        $token = str_repeat('a', 48);
+        $this->service->method('check')->willReturn(['enabled' => true, 'destinations' => [
+            ['name' => 'mautic', 'url' => 'https://example.com/dialoghsm/webhook/5511999990000/'.$token],
+        ]]);
+
+        $body = json_decode((string) $this->controller->webhookCheckAction(1)->getContent(), true);
+
+        $this->assertStringNotContainsString($token, $body['destinations'][0]['url']);
+        $this->assertStringEndsWith('/5511999990000/••••', $body['destinations'][0]['url']);
+    }
+
     public function testWebhookCheckWithNullApiKeyPassesEmptyString(): void
     {
         $entity = new WhatsAppNumber();
@@ -161,59 +194,65 @@ class WhatsAppNumberControllerTest extends TestCase
     {
         $this->model->method('getEntity')->with(99)->willReturn(null);
 
-        $request  = Request::create('/dialoghsm/numbers/99/webhook/register', 'POST');
+        $request  = $this->ajaxPost('/dialoghsm/numbers/99/webhook/register');
         $response = $this->controller->webhookRegisterAction($request, 99);
 
         $this->assertSame(404, $response->getStatusCode());
     }
 
-    public function testWebhookRegisterCallsServiceWithApiKeyAndUrl(): void
+    public function testWebhookRegisterDelegatesToRegistrarWithRequestHost(): void
     {
-        $this->model->method('getEntity')->willReturn($this->makeEntity('apikey', '5511999990000'));
+        $entity = $this->makeEntity('apikey', '5511999990000');
+        $this->model->method('getEntity')->willReturn($entity);
 
-        $webhookUrl = 'https://example.com/dialoghsm/webhook/5511999990000';
-        $this->controller->method('generateUrl')->willReturn($webhookUrl);
-
-        $this->service
+        $this->registrar
             ->expects($this->once())
             ->method('register')
-            ->with('apikey', $webhookUrl)
-            ->willReturn(['success' => true, 'action' => 'created', 'message' => 'OK']);
+            ->with($entity, 'https://mkt.example.com')
+            ->willReturn($this->registrarResult(true, 'created', 'OK'));
 
-        $request = Request::create('/dialoghsm/numbers/1/webhook/register', 'POST');
+        $request = $this->ajaxPost('https://mkt.example.com/dialoghsm/numbers/1/webhook/register');
         $this->controller->webhookRegisterAction($request, 1);
     }
 
-    public function testWebhookRegisterResponseContainsUrlField(): void
+    public function testWebhookRegisterResponseContainsMaskedUrlField(): void
     {
-        $webhookUrl = 'https://example.com/dialoghsm/webhook/5511999990000';
+        $maskedUrl = 'https://example.com/dialoghsm/webhook/5511999990000/••••';
 
         $this->model->method('getEntity')->willReturn($this->makeEntity());
-        $this->controller->method('generateUrl')->willReturn($webhookUrl);
-        $this->service->method('register')->willReturn(['success' => true, 'action' => 'created', 'message' => 'OK']);
+        $this->registrar->method('register')->willReturn($this->registrarResult(true, 'created', 'OK', $maskedUrl));
 
-        $request = Request::create('/dialoghsm/numbers/1/webhook/register', 'POST');
+        $request = $this->ajaxPost('/dialoghsm/numbers/1/webhook/register');
         $body    = json_decode((string) $this->controller->webhookRegisterAction($request, 1)->getContent(), true);
 
-        $this->assertArrayHasKey('url', $body);
-        $this->assertSame($webhookUrl, $body['url']);
+        $this->assertSame($maskedUrl, $body['url']);
         $this->assertTrue($body['success']);
     }
 
-    public function testWebhookRegisterMergesServiceResultIntoResponse(): void
+    public function testWebhookRegisterReturnsRegistrarResultAsJson(): void
     {
         $this->model->method('getEntity')->willReturn($this->makeEntity());
-        $this->controller->method('generateUrl')->willReturn('https://example.com/webhook');
 
-        $serviceResult = ['success' => false, 'action' => 'create', 'message' => 'server error'];
-        $this->service->method('register')->willReturn($serviceResult);
+        $others = [['name' => 'manual', 'url' => 'https://example.com/dialoghsm/webhook/5511999990000']];
+        $this->registrar->method('register')->willReturn($this->registrarResult(false, 'create', 'server error', '', $others));
 
-        $request = Request::create('/dialoghsm/numbers/1/webhook/register', 'POST');
+        $request = $this->ajaxPost('/dialoghsm/numbers/1/webhook/register');
         $body    = json_decode((string) $this->controller->webhookRegisterAction($request, 1)->getContent(), true);
 
         $this->assertFalse($body['success']);
         $this->assertSame('create', $body['action']);
         $this->assertSame('server error', $body['message']);
+        $this->assertSame($others, $body['other_destinations']);
+    }
+
+    /**
+     * @param list<array{name: string, url: string}> $others
+     *
+     * @return array{success: bool, action: string, message: string, url: string, other_destinations: list<array{name: string, url: string}>}
+     */
+    private function registrarResult(bool $success, string $action, string $message, string $url = '', array $others = []): array
+    {
+        return ['success' => $success, 'action' => $action, 'message' => $message, 'url' => $url, 'other_destinations' => $others];
     }
 
     // =========================================================================
@@ -232,7 +271,7 @@ class WhatsAppNumberControllerTest extends TestCase
     {
         $this->model->method('getEntity')->with(99)->willReturn(null);
 
-        $request  = Request::create('/dialoghsm/numbers/99/balance/check', 'POST');
+        $request  = $this->ajaxPost('/dialoghsm/numbers/99/balance/check');
         $response = $this->controller->balanceCheckAction($request, 99);
 
         $this->assertSame(404, $response->getStatusCode());
@@ -246,7 +285,7 @@ class WhatsAppNumberControllerTest extends TestCase
 
         $this->partnerApi->expects($this->never())->method('getChannelBalance');
 
-        $request  = Request::create('/dialoghsm/numbers/1/balance/check', 'POST');
+        $request  = $this->ajaxPost('/dialoghsm/numbers/1/balance/check');
         $response = $this->controller->balanceCheckAction($request, 1);
 
         $this->assertSame(400, $response->getStatusCode());
@@ -258,7 +297,7 @@ class WhatsAppNumberControllerTest extends TestCase
         $entity->setClientId('client1');
         $this->model->method('getEntity')->willReturn($entity);
 
-        $request  = Request::create('/dialoghsm/numbers/1/balance/check', 'POST');
+        $request  = $this->ajaxPost('/dialoghsm/numbers/1/balance/check');
         $response = $this->controller->balanceCheckAction($request, 1);
 
         $this->assertSame(400, $response->getStatusCode());
@@ -272,7 +311,7 @@ class WhatsAppNumberControllerTest extends TestCase
 
         $this->partnerApi->expects($this->never())->method('getChannelBalance');
 
-        $request  = Request::create('/dialoghsm/numbers/1/balance/check', 'POST');
+        $request  = $this->ajaxPost('/dialoghsm/numbers/1/balance/check');
         $response = $this->controller->balanceCheckAction($request, 1);
 
         $this->assertSame(400, $response->getStatusCode());
@@ -310,7 +349,7 @@ class WhatsAppNumberControllerTest extends TestCase
             ->method('recordIfNewRecharge')
             ->with($entity, '2026-05-13T13:51:11.821Z', 52.0, 48.15, 'usd');
 
-        $request  = Request::create('/dialoghsm/numbers/1/balance/check', 'POST');
+        $request  = $this->ajaxPost('/dialoghsm/numbers/1/balance/check');
         $body     = json_decode((string) $this->controller->balanceCheckAction($request, 1)->getContent(), true);
 
         $this->assertTrue($body['success']);
@@ -335,7 +374,7 @@ class WhatsAppNumberControllerTest extends TestCase
         $this->balanceAlertService->expects($this->never())->method('checkAndNotify');
         $this->balanceHistoryRecorder->expects($this->never())->method('recordIfNewRecharge');
 
-        $request = Request::create('/dialoghsm/numbers/1/balance/check', 'POST');
+        $request = $this->ajaxPost('/dialoghsm/numbers/1/balance/check');
         $body    = json_decode((string) $this->controller->balanceCheckAction($request, 1)->getContent(), true);
 
         $this->assertFalse($body['success']);
